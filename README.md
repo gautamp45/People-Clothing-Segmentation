@@ -1,96 +1,47 @@
-# People Clothing Segmentation Model
+# People Clothing Segmentation
 
-This repository contains an implementation of a semantic segmentation model for the "People Clothing Segmentation" dataset. The model can predict 59 clothing classes plus background from images of people.
+A U-Net, built and trained from scratch in TensorFlow, that labels every pixel of a photo as one of 59 clothing and body classes or background.
 
-## Dataset
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/gautamp45/People-Clothing-Segmentation/blob/main/main.ipynb)
 
-The model uses the "People Clothing Segmentation" dataset from Kaggle which includes:
+![Photo, true mask and predicted mask for three validation images](images/results.png)
 
-- 1000 PNG images (825 x 550 pixels)
-- 1000 PNG segmentation masks with 59 clothing classes plus background
-- A CSV file listing the classes
+*Validation images: a good result, an average one and a poor one. Colours are scaled separately for each mask, so compare the shapes rather than the colours.*
 
-## Requirements
+## Results
 
-The code has been tested with the following dependencies:
+| Metric (200 validation images) | Value |
+|---|---|
+| Pixel accuracy | 81.2% |
+| Cross-entropy loss | 0.746 |
 
-- Python 3.8+
-- TensorFlow 2.11.0
-- NumPy 1.23.5
-- pandas 1.5.3
-- matplotlib 3.7.1
-- scikit-learn 1.2.2
-- OpenCV 4.7.0
-- tqdm 4.65.0
+Pixel accuracy counts background, which covers about 75% of the ten sample masks in the notebook, so 81% is a smaller gain than it sounds. The model usually finds the person, hair, skin and legs. It often leaves holes in dark or patterned clothes and sometimes labels people in the background.
 
-## Setup
+**Known issue:** the notebook also prints a mean IoU of about 0.52. That number is not valid. Keras's `MeanIoU` expects class numbers, but it receives one-hot masks and probabilities, and a model that predicts nothing would score about 0.49. The fix is to use `OneHotMeanIoU` and train again.
 
-1. Clone this repository
-2. Create a virtual environment:
+## How it works
 
-   ```bash
-   python -m venv venv
-   source venv/bin/activate  # On Windows: venv\Scripts\activate
-   ```
+- **Data:** 1,000 photos with masks from the [People Clothing Segmentation](https://www.kaggle.com/datasets/rajkumarl/people-clothing-segmentation) dataset, split into 800 for training and 200 for validation, resized to 544 × 824
+- **Augmentation:** random horizontal flips and small brightness changes
+- **Model:** U-Net with three down and three up stages (64 to 512 filters), skip connections and dropout; 7.7 million parameters
+- **Training:** 10 epochs, Adam, batch size 4, categorical cross-entropy, with learning-rate reduction and early stopping
 
-3. Install the required dependencies:
+## Run it
 
-   ```bash
-   pip install -r requirements.txt
-   ```
+The easiest way is the Colab badge above, with a GPU runtime. The dataset (616 MB) downloads automatically. The saved run took roughly 5 to 8 minutes per epoch.
 
-4. Downloading of the "People Clothing Segmentation" dataset happens directly via KaggleHub Python Library
-
-## Model Architecture
-
-The implementation uses a U-Net architecture which is well-suited for semantic segmentation tasks:
-
-- **Encoder**: A series of convolutional and max pooling layers that extract features from the input image
-- **Bridge**: Connects the encoder and decoder
-- **Decoder**: A series of transposed convolutions (upsampling) and regular convolutions that restore spatial resolution
-- **Skip connections**: Connect corresponding encoder and decoder layers to preserve spatial information
-
-## Running the Code
-
-To train and evaluate the model:
+To run it locally, use Python 3.9 to 3.11 (the pinned TensorFlow version has no build for newer ones):
 
 ```bash
-python main.py
+git clone https://github.com/gautamp45/People-Clothing-Segmentation.git
+cd People-Clothing-Segmentation
+pip install -r requirements.txt kagglehub notebook
+jupyter notebook main.ipynb
 ```
 
-The script will:
+## What I would do next
 
-1. Load and preprocess the dataset
-2. Split it into training (80%) and validation (20%) sets
-3. Build the U-Net model
-4. Train the model for 10 epochs with early stopping
-5. Evaluate the model on the validation set
-6. Save the trained model in both HDF5 and SavedModel formats
-
-## Output
-
-The script generates several outputs:
-
-- `segmentation_epoch_X.png`: Segmentation results at the end of epoch X
-- `training_history.png`: Plots of loss and IoU metrics during training
-- `validation_results.png`: Segmentation results on validation samples
-- `best_model.h5`: The best model weights based on validation IoU
-- `segmentation_model.h5`: The final model in HDF5 format
-- `saved_model/`: The final model in TensorFlow SavedModel format
-
-## Performance
-
-The model is evaluated using:
-
-- Categorical cross-entropy loss
-- Accuracy
-- Mean Intersection over Union (IoU)
-
-## Customization
-
-The script includes several hyperparameters that can be adjusted:
-
-- `BATCH_SIZE`: Number of samples per batch (default: 4)
-- `EPOCHS`: Maximum number of training epochs (default: 10)
-- `LEARNING_RATE`: Initial learning rate (default: 0.001)
-- `VALIDATION_SPLIT`: Fraction of data used for validation (default: 0.2)
+1. Fix the IoU metric and report it for each class.
+2. Stop applying random augmentation to the validation images.
+3. Start from a pretrained encoder, since 800 images is little data for 60 classes.
+4. Use a loss that handles rare classes better, such as Dice or focal loss.
