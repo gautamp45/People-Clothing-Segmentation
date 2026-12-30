@@ -4,6 +4,8 @@ data/
 weights/
 *.pt
 *.pth
+*.ckpt
+*.tmp
 *.h5
 .venv/
 __pycache__/

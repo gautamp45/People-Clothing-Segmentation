@@ -6,8 +6,9 @@ from pathlib import Path
 
 import numpy as np
 import torch
+from PIL import Image
 
-from segment.data import ClothingDataset, class_names, read_split
+from segment.data import ClothingDataset, class_names, mask_path, read_split
 from segment.evaluation import device, evaluate
 from segment.metrics import background_only_matrix, iou_per_class, mean_iou, pixel_accuracy
 from segment.model import WEIGHTS_DIR, UNet
@@ -36,8 +37,9 @@ def main() -> None:
     names = class_names()
     iou = iou_per_class(matrix)
     images_with_class = np.zeros(len(names), dtype=int)
-    for mask in dataset.masks:
-        images_with_class[np.unique(mask.numpy())] += 1
+    for name in dataset.names:
+        mask = np.array(Image.open(mask_path(name)))
+        images_with_class[np.unique(mask)] += 1
     result = {
         "split": args.split,
         "images": len(dataset),

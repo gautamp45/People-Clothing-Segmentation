@@ -40,31 +40,28 @@ def mask_path(image_name: str) -> Path:
 
 
 class ClothingDataset(torch.utils.data.Dataset[tuple[torch.Tensor, torch.Tensor]]):
-    """Images at INPUT_SIZE, cached in memory.
+    """Images at INPUT_SIZE, read from disk each time to keep memory low.
 
     Training masks are resized with the images and augmented. Evaluation masks
     stay at their original size, so scores are measured on the real labels.
     """
 
     def __init__(self, names: list[str], augment: bool) -> None:
+        self.names = names
         self.augment = augment
-        self.images: list[torch.Tensor] = []
-        self.masks: list[torch.Tensor] = []
-        height, width = INPUT_SIZE
-        for name in names:
-            image = Image.open(IMAGE_DIR / name).convert("RGB")
-            image = image.resize((width, height), Image.Resampling.BILINEAR)
-            mask = Image.open(mask_path(name))
-            if augment:
-                mask = mask.resize((width, height), Image.Resampling.NEAREST)
-            self.images.append(torch.from_numpy(np.array(image)).permute(2, 0, 1))
-            self.masks.append(torch.from_numpy(np.array(mask)))
 
     def __len__(self) -> int:
-        return len(self.images)
+        return len(self.names)
 
     def __getitem__(self, index: int) -> tuple[torch.Tensor, torch.Tensor]:
-        image, mask = self.images[index], self.masks[index].unsqueeze(0)
+        height, width = INPUT_SIZE
+        picture = Image.open(IMAGE_DIR / self.names[index]).convert("RGB")
+        picture = picture.resize((width, height), Image.Resampling.BILINEAR)
+        image = torch.from_numpy(np.array(picture)).permute(2, 0, 1)
+        labels = Image.open(mask_path(self.names[index]))
+        if self.augment:
+            labels = labels.resize((width, height), Image.Resampling.NEAREST)
+        mask = torch.from_numpy(np.array(labels)).unsqueeze(0)
         if self.augment:
             image, mask = augment(image, mask)
         image = F.normalize(image.float() / 255.0, IMAGENET_MEAN, IMAGENET_STD)

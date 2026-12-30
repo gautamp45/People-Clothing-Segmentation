@@ -14,6 +14,7 @@ import torch
 from pydantic import BaseModel
 from torch.nn import functional as F
 
+from segment.checkpoint import load_checkpoint, save_checkpoint
 from segment.data import ClothingDataset, read_split
 from segment.evaluation import device, evaluate
 from segment.metrics import mean_iou, pixel_accuracy
@@ -39,7 +40,7 @@ def dice_loss(logits: torch.Tensor, masks: torch.Tensor) -> torch.Tensor:
     return 1 - (2 * intersection[present] / total[present]).mean()
 
 
-def train(config: Config, smoke: bool) -> None:
+def train(config: Config, smoke: bool, resume: bool) -> None:
     random.seed(config.seed)
     np.random.seed(config.seed)
     torch.manual_seed(config.seed)
@@ -62,7 +63,15 @@ def train(config: Config, smoke: bool) -> None:
     WEIGHTS_DIR.mkdir(exist_ok=True)
     history: list[dict[str, float]] = []
     best = -1.0
-    for epoch in range(1, config.epochs + 1):
+    done = 0
+    checkpoint = WEIGHTS_DIR / f"{config.name}.ckpt"
+    if resume:
+        done, best, history = load_checkpoint(
+            checkpoint, config.model_dump(), model, optimizer, schedule
+        )
+        print(f"resuming after epoch {done}", flush=True)
+
+    for epoch in range(done + 1, config.epochs + 1):
         started = time.time()
         model.train()
         losses = []
@@ -78,7 +87,9 @@ def train(config: Config, smoke: bool) -> None:
             schedule.step()
             losses.append(loss.item())
 
+        empty_cache()
         matrix = evaluate(model, val_set)
+        empty_cache()
         record = {
             "epoch": epoch,
             "loss": float(np.mean(losses)),
@@ -98,6 +109,15 @@ def train(config: Config, smoke: bool) -> None:
         Path(f"results/train_{config.name}.json").write_text(
             json.dumps({"config": config.model_dump(), "history": history}, indent=2) + "\n"
         )
+        save_checkpoint(
+            checkpoint, config.model_dump(), model, optimizer, schedule, epoch, best, history
+        )
+
+
+def empty_cache() -> None:
+    """Hand cached GPU memory back to the system; the Mac has only 8 GB."""
+    if torch.backends.mps.is_available():
+        torch.mps.empty_cache()
 
 
 def main() -> None:
@@ -108,9 +128,10 @@ def main() -> None:
     parser.add_argument("--learning-rate", type=float, default=3e-4)
     parser.add_argument("--dice-weight", type=float, default=0.0)
     parser.add_argument("--smoke", action="store_true", help="two steps, saves nothing")
+    parser.add_argument("--resume", action="store_true", help="continue from weights/<name>.ckpt")
     args = vars(parser.parse_args())
-    smoke = args.pop("smoke")
-    train(Config(**args), smoke)
+    smoke, resume = args.pop("smoke"), args.pop("resume")
+    train(Config(**args), smoke, resume)
 
 
 if __name__ == "__main__":
