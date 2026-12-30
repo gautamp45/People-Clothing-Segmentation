@@ -1,0 +1,9 @@
+
+# local data, weights and environments
+data/
+weights/
+*.pt
+*.pth
+*.h5
+.venv/
+__pycache__/
